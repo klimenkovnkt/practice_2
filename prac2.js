@@ -32,7 +32,7 @@ function instr(stimulus) {
   return {
     type: jsPsychHtmlKeyboardResponse,
     stimulus: stimulus,
-    choices: [" "],
+    choices: " ",
     trial_duration: null,
     prompt: "<p><i>Нажмите Пробел, чтобы продолжить.</i></p>"
   };
@@ -50,10 +50,9 @@ function createTrial(params) {
           <svg id="line-svg" style="position:absolute;left:0;top:0;width:100%;height:100%;cursor:crosshair;"></svg>
         </div>`;
     },
-    choices: jsPsych.NO_KEYS,          // <-- ключевое исправление
+    choices: "NO_KEYS",
     trial_duration: null,
     on_load: function() {
-      // визуальный маркер центра (курсор программно двигать нельзя)
       const cross = document.createElement("div");
       cross.style.cssText = "position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:40px;height:40px;pointer-events:none;z-index:9999;";
       cross.innerHTML = '<svg width="40" height="40"><line x1="0" y1="20" x2="40" y2="20" stroke="red" stroke-width="3"/><line x1="20" y1="0" x2="20" y2="40" stroke="red" stroke-width="3"/></svg>';
@@ -82,7 +81,6 @@ function createTrial(params) {
 
       let response = null, markRect = null, nClicks = 0;
       const t0 = performance.now();
-      window._trialData = { response, nClicks, t0, params };
 
       img.onload = function() {
         let w, h;
@@ -112,14 +110,12 @@ function createTrial(params) {
         nClicks++;
         if (markRect) markRect.remove();
         markRect = rect(x_mm - CONFIG.MARK_TH, CONFIG.MARK_TH, CONFIG.LINE_Y + CONFIG.MARK_H / 2, CONFIG.MARK_H);
-        window._trialData.response = response;   // <-- синхронизация
-        window._trialData.nClicks = nClicks;
       });
 
       function onKey(e) {
         if (e.code !== "Space") return;
         e.preventDefault();
-        if (window._trialData.response === null) return;  // блокировка до клика
+        if (response === null) return;
         document.removeEventListener("keydown", onKey);
         jsPsych.finishTrial({
           trial_type: "image-line-response",
@@ -131,9 +127,9 @@ function createTrial(params) {
           set: params.set || null,
           inducer_size: params.inducer_size || null,
           train_width: params.train_width === undefined ? null : params.train_width,
-          response_mm: Math.round(window._trialData.response * 100) / 100,
-          n_clicks: window._trialData.nClicks,
-          rt: Math.round(performance.now() - window._trialData.t0)
+          response_mm: Math.round(response * 100) / 100,
+          n_clicks: nClicks,
+          rt: Math.round(performance.now() - t0)
         });
       }
       document.addEventListener("keydown", onKey);
@@ -170,7 +166,7 @@ timeline.push({
       <input id="demo-name" type="text" style="font-size:16px;padding:6px;width:300px;">
       <p><button id="demo-next" class="jspsych-btn">Продолжить</button></p>
     </div>`,
-  choices: jsPsych.NO_KEYS,
+  choices: "NO_KEYS",
   trial_duration: null,
   on_load: function() {
     document.querySelector("#demo-next").addEventListener("click", function() {
@@ -196,7 +192,7 @@ timeline.push({
       </p>
       <div id="calib-line" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:4px;background:#000;"></div>
     </div>`,
-  choices: jsPsych.NO_KEYS,          // <-- ключевое исправление
+  choices: "NO_KEYS",
   trial_duration: null,
   on_load: function() {
     let width_px = Math.round(window.innerWidth * 0.35);
@@ -244,7 +240,9 @@ timeline.push({
   stimulus: `<h2>Спасибо за прохождение!</h2><p>Данные сохранены на сервере. Если по какой-то причине данные не сохранились, нажмите кнопку ниже, чтобы скачать копию результатов.</p>`,
   choices: ["Скачать данные (CSV)"],
   button_html: '<button class="jspsych-btn">%choice%</button>',
-  on_finish: () => downloadCSV()
+  on_finish: function() {
+    downloadCSV();
+  }
 });
 
 jsPsych.run(timeline);
