@@ -196,7 +196,7 @@ function instr(stimulus) {
   return {
     type: jsPsychHtmlKeyboardResponse,
     stimulus: stimulus,
-    choices: ["space"],
+    choices: [" "], // <-- ЯВНЫЙ ПРОБЕЛ В КАВЫЧКАХ
     trial_duration: null,
     prompt: "<p><i>Нажмите Пробел, чтобы продолжить.</i></p>"
   };
