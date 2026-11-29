@@ -28,8 +28,23 @@ jsPsych.data.addProperties({ subject_id });
 
 // Кастомный плагин для изображения с линией
 jsPsych.plugins["image-line-response"] = {
+  info: {
+    name: "image-line-response",
+    parameters: {
+      block: { type: jsPsych.plugins.parameterType.STRING, default: undefined },
+      src: { type: jsPsych.plugins.parameterType.STRING, default: undefined },
+      filename: { type: jsPsych.plugins.parameterType.STRING, default: undefined },
+      target: { type: jsPsych.plugins.parameterType.STRING, default: undefined },
+      context: { type: jsPsych.plugins.parameterType.STRING, default: undefined },
+      set: { type: jsPsych.plugins.parameterType.STRING, default: undefined },
+      inducer_size: { type: jsPsych.plugins.parameterType.INT, default: undefined },
+      train_width: { type: jsPsych.plugins.parameterType.INT, default: undefined },
+      width_mm: { type: jsPsych.plugins.parameterType.INT, default: undefined },
+      scale: { type: jsPsych.plugins.parameterType.FUNCTION, default: undefined }
+    }
+  },
   trial: function(display_element, parameters) {
-    const k = parameters.scale;
+    const k = parameters.scale();
     const cx = window.innerWidth / 2;
     const cy = window.innerHeight / 2;
     const X = (x) => cx + x * k;
@@ -115,6 +130,10 @@ jsPsych.plugins["image-line-response"] = {
 
 // Плагин калибровки
 jsPsych.plugins["calibration"] = {
+  info: {
+    name: "calibration",
+    parameters: {}
+  },
   trial: function(display_element, parameters) {
     const target_mm = CONFIG.CALIB_MM;
     let width_px = Math.round(window.innerWidth * 0.35);
@@ -151,6 +170,10 @@ jsPsych.plugins["calibration"] = {
 
 // Плагин демографии
 jsPsych.plugins["demographics"] = {
+  info: {
+    name: "demographics",
+    parameters: {}
+  },
   trial: function(display_element, parameters) {
     display_element.innerHTML = `
       <div style="max-width:560px;margin:60px auto;text-align:left;">
