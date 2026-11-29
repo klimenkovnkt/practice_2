@@ -6,20 +6,20 @@
 /* ---------- КОНФИГУРАЦИЯ ---------- */
 const CONFIG = {
   experiment_id: "h37fQ4xxQEFD",
-  stimuliDir: "images/",            // 64 конфигурации
-  trainDir: "images/stimuli/",      // одиночные мишени для тренировки
-  // !!! ПОДГОНИТЕ под реальные имена файлов одиночных мишеней:
-  trainTemplate: (cat, size) => `${cat}_${size}.png`,
+  stimuliDir: "images/",                 // 64 конфигурации
+  trainSrc: "images/dogs_target.png",    // одиночная мишень для тренировки
+  trainTrials: 6,                        // 6 проб на одной картинке
+  trainWidthMM: 22,                      // физическая ширина тренировки, мм
 
-  // Геометрия в мм (по дизайн-документу), начало координат — центр экрана, y вверх
+  // Геометрия в мм, начало координат — центр экрана, y вверх
   IMG_W: 130, IMG_H: 140,
-  IMG_Y: 5,                 // центр картинки на 5 мм выше центра экрана (зазор до линии)
+  IMG_Y: 5,                              // центр картинки на 5 мм выше центра экрана
   LINE_Y: -70, LINE_X0: -95, LINE_X1: -10, LINE_TH: 3,
   STOP_X0: -95, STOP_X1: -94.5, STOP_H: 10, STOP_TH: 0.5,
   MARK_H: 10, MARK_TH: 0.5,
   ZONE_X0: -94.5, ZONE_X1: -10, ZONE_Y0: -77, ZONE_Y1: -63,
-  CALIB_MM: 100,            // длина калибровочной линии, мм
-  NATIVE_PX_PER_MM: 5       // 650px / 130mm
+  CALIB_MM: 100,                         // длина калибровочной линии, мм
+  NATIVE_PX_PER_MM: 5                    // 650 px / 130 мм
 };
 
 const jsPsych = initJsPsych({
@@ -39,7 +39,7 @@ const jsPsych = initJsPsych({
 const subject_id = jsPsych.randomization.randomID(10);
 jsPsych.data.addProperties({ subject_id: subject_id });
 
-/* ---------- КАСТОМНЫЙ ПЛАГИН: картинка + измерительная линия ---------- */
+/* ---------- ПЛАГИН: картинка + измерительная линия ---------- */
 const imageLineResponse = {
   name: "image-line-response",
   trial: function (display_element, options) {
@@ -47,12 +47,12 @@ const imageLineResponse = {
     const k = options.scale;                 // px на мм (из калибровки)
     const cx = window.innerWidth / 2;
     const cy = window.innerHeight / 2;
-    const X = (x) => cx + x * k;             // мм -> px
+    const X = (x) => cx + x * k;
     const Y = (y) => cy - y * k;
 
     display_element.innerHTML = `
       <div style="position:absolute;left:0;top:0;width:100%;height:100%;
-                  overflow:hidden;user-select:none;">
+                  overflow:hidden;user-select:none;background:#fff;">
         <img id="ilr-stim" src="${options.src}" style="position:absolute;visibility:hidden;">
         <svg id="ilr-svg" style="position:absolute;left:0;top:0;width:100%;height:100%;cursor:crosshair;"></svg>
       </div>`;
@@ -60,10 +60,10 @@ const imageLineResponse = {
     const svg = display_element.querySelector("#ilr-svg");
     const img = display_element.querySelector("#ilr-stim");
 
-    function rect(x_mm, w_mm, y_mm, h_mm) {  // y_mm — ВЕРХНИЙ край
+    function rect(x_mm, w_mm, y_top_mm, h_mm) {   // y_top_mm — ВЕРХНИЙ край
       const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
       r.setAttribute("x", X(x_mm));
-      r.setAttribute("y", Y(y_mm));
+      r.setAttribute("y", Y(y_top_mm));
       r.setAttribute("width", w_mm * k);
       r.setAttribute("height", h_mm * k);
       r.setAttribute("fill", "#000");
@@ -75,19 +75,27 @@ const imageLineResponse = {
     const t0 = performance.now();
 
     img.onload = function () {
-      const scale = k / CONFIG.NATIVE_PX_PER_MM;
-      const w = img.naturalWidth * scale;
-      const h = img.naturalHeight * scale;
+      let w, h;
+      if (options.width_mm) {
+        // тренировка: физическая ширина задана явно
+        w = options.width_mm * k;
+        h = w * (img.naturalHeight / img.naturalWidth);
+      } else {
+        // основной блок: нативный PNG 5 px/mm
+        const scale = k / CONFIG.NATIVE_PX_PER_MM;
+        w = img.naturalWidth * scale;
+        h = img.naturalHeight * scale;
+      }
       img.style.width = w + "px";
       img.style.height = h + "px";
       img.style.left = (cx - w / 2) + "px";
       img.style.top = (cy - CONFIG.IMG_Y * k - h / 2) + "px";
       img.style.visibility = "visible";
 
-      // измерительная линия (центр на LINE_Y, толщина 3 мм)
+      // измерительная линия: 85 мм, толщина 3 мм, центр y = -70
       rect(CONFIG.LINE_X0, CONFIG.LINE_X1 - CONFIG.LINE_X0,
            CONFIG.LINE_Y + CONFIG.LINE_TH / 2, CONFIG.LINE_TH);
-      // левый ограничитель (10 мм высотой, 0.5 мм толщиной)
+      // левый ограничитель: 10 мм высотой, 0.5 мм толщиной
       rect(CONFIG.STOP_X0, CONFIG.STOP_X1 - CONFIG.STOP_X0,
            CONFIG.LINE_Y + CONFIG.STOP_H / 2, CONFIG.STOP_H);
     };
@@ -97,18 +105,18 @@ const imageLineResponse = {
       const y_mm = (cy - e.clientY) / k;
       if (x_mm < CONFIG.ZONE_X0 || x_mm > CONFIG.ZONE_X1) return;   // вне зоны — ничего
       if (y_mm < CONFIG.ZONE_Y0 || y_mm > CONFIG.ZONE_Y1) return;
-      response = x_mm - CONFIG.LINE_X0;   // = x_mm + 95, диапазон 0.5–85 мм
+      response = x_mm - CONFIG.LINE_X0;   // = xm + 95, диапазон 0.5–85 мм
       nClicks++;
       if (markRect) markRect.remove();     // повторный клик заменяет отметку
       // ПРАВЫЙ край отметки = координата клика
-      rect(x_mm - CONFIG.MARK_TH, CONFIG.MARK_TH,
-           CONFIG.LINE_Y + CONFIG.MARK_H / 2, CONFIG.MARK_H);
+      markRect = rect(x_mm - CONFIG.MARK_TH, CONFIG.MARK_TH,
+                      CONFIG.LINE_Y + CONFIG.MARK_H / 2, CONFIG.MARK_H);
     });
 
     function onKey(e) {
       if (e.code !== "Space") return;
       e.preventDefault();
-      if (response === null) return;       // до первого клика пробел заблокирован
+      if (response === null) return;       // до первого валидного клика пробел заблокирован
       document.removeEventListener("keydown", onKey);
       jsPsych.finishTrial({
         trial_type: "image-line-response",
@@ -119,7 +127,7 @@ const imageLineResponse = {
         context: options.context || null,
         set: options.set || null,
         inducer_size: options.inducer_size || null,
-        train_width: options.train_width || null,
+        train_width: options.train_width === undefined ? null : options.train_width,
         response_mm: Math.round(response * 100) / 100,
         n_clicks: nClicks,
         rt: Math.round(performance.now() - t0)
@@ -129,7 +137,7 @@ const imageLineResponse = {
   }
 };
 
-/* ---------- КАСТОМНЫЙ ПЛАГИН: калибровка линейкой ---------- */
+/* ---------- ПЛАГИН: калибровка линейкой ---------- */
 const calibrationPlugin = {
   name: "calibration",
   trial: function (display_element, options) {
@@ -168,7 +176,7 @@ const calibrationPlugin = {
   }
 };
 
-/* ---------- КАСТОМНЫЙ ПЛАГИН: группа + имя/фамилия ---------- */
+/* ---------- ПЛАГИН: группа + имя/фамилия ---------- */
 const demographicsPlugin = {
   name: "demographics",
   trial: function (display_element, options) {
@@ -186,7 +194,7 @@ const demographicsPlugin = {
       const name  = display_element.querySelector("#demo-name").value.trim();
       if (!group || !name) { alert("Пожалуйста, заполните оба поля."); return; }
       jsPsych.data.addProperties({ group: group, name: name });
-      jsPsych.finishTrial({ trial_type: "demographics", group, name });
+      jsPsych.finishTrial({ trial_type: "demographics", group: group, name: name });
     });
   }
 };
@@ -194,7 +202,7 @@ const demographicsPlugin = {
 /* ---------- ВСПОМОГАТЕЛЬНОЕ ---------- */
 function instr(stimulus) {
   return {
-    type: jsPsych.plugins["html-keyboard-response"],
+    type: jsPsych.htmlKeyboardResponse,
     stimulus: stimulus,
     choices: ["Space"],
     trial_duration: null,
@@ -214,20 +222,7 @@ function buildMainList() {
     const filename = `${t}_${c}_${s}_${z}.png`;
     list.push({
       src: CONFIG.stimuliDir + filename,
-      filename, target: t, context: c, set: s, inducer_size: z
-    });
-  }
-  return jsPsych.randomization.shuffle(list);
-}
-
-/* 16 тренировок: 4 категории × 4 ширины (18/22/26/30 мм) */
-function buildTrainList() {
-  const list = [];
-  for (const t of CATS) for (const w of [18, 22, 26, 30]) {
-    const filename = CONFIG.trainTemplate(t, w);
-    list.push({
-      src: CONFIG.trainDir + filename,
-      filename, target: t, train_width: w
+      filename: filename, target: t, context: c, set: s, inducer_size: z
     });
   }
   return jsPsych.randomization.shuffle(list);
@@ -259,29 +254,33 @@ timeline.push({
   on_finish: (data) => { SCALE = data.px_per_mm; }
 });
 
-/* --- Тренировка: 16 одиночных мишеней --- */
+/* --- Тренировка: 6 проб на одиночной мишени --- */
 timeline.push(instr(`
   <h2>Тренировка</h2>
-  <p>В центре экрана появится изображение. Ваша задача — оценить его
+  <p>Сейчас вы потренируетесь оценивать ширину изображения.</p>
+  <p>В центре экрана появится картинка. Ваша задача — оценить её
   <b>максимальную горизонтальную ширину</b>: расстояние от крайней левой
   до крайней правой точки, включая выступающие части.</p>
-  <p>Для пары обуви оценивайте ширину всей пары.</p>
   <p>Ниже изображения находится линия с вертикальной отметкой слева.
   Щёлкните мышью по линии так, чтобы расстояние от внешнего левого края
   начальной отметки до <b>внешнего правого края</b> вашей отметки совпало
   с видимой шириной изображения.</p>
   <p>Можно изменить ответ повторным щелчком. Когда будете готовы — нажмите
-  <b>Пробел</b>. Оценивайте на глаз, не прикладывайте к рисункам линейку,
-  пальцы или другие предметы.</p>
+  <b>Пробел</b>. Оценивайте на глаз, не прикладывайте линейку или пальцы.</p>
+  <p>Потренируйтесь на этой картинке несколько раз, а затем начнётся основная
+  часть, где вокруг центрального изображения появятся другие.</p>
 `));
 
-for (const tr of buildTrainList()) {
+for (let i = 0; i < CONFIG.trainTrials; i++) {
   timeline.push({
     type: imageLineResponse,
     block: "training",
     scale: () => SCALE,
-    src: tr.src, filename: tr.filename,
-    target: tr.target, train_width: tr.train_width
+    src: CONFIG.trainSrc,
+    filename: "dogs_target.png",
+    target: "dogs",
+    train_width: null,
+    width_mm: CONFIG.trainWidthMM
   });
 }
 
@@ -315,7 +314,7 @@ for (const tr of buildMainList()) {
 
 /* --- Финал: спасибо + скачивание CSV --- */
 timeline.push({
-  type: jsPsych.plugins["html-button-response"],
+  type: jsPsych.htmlButtonResponse,
   stimulus: `
     <h2>Спасибо за прохождение!</h2>
     <p>Данные сохранены на сервере. Если по какой-то причине данные не
