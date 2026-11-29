@@ -27,22 +27,7 @@ const subject_id = jsPsych.randomization.randomID(10);
 jsPsych.data.addProperties({ subject_id });
 
 // Кастомный плагин для изображения с линией
-jsPsych.plugins["image-line-response"] = {
-  info: {
-    name: "image-line-response",
-    parameters: {
-      block: { type: jsPsych.plugins.parameterType.STRING, default: undefined },
-      src: { type: jsPsych.plugins.parameterType.STRING, default: undefined },
-      filename: { type: jsPsych.plugins.parameterType.STRING, default: undefined },
-      target: { type: jsPsych.plugins.parameterType.STRING, default: undefined },
-      context: { type: jsPsych.plugins.parameterType.STRING, default: undefined },
-      set: { type: jsPsych.plugins.parameterType.STRING, default: undefined },
-      inducer_size: { type: jsPsych.plugins.parameterType.INT, default: undefined },
-      train_width: { type: jsPsych.plugins.parameterType.INT, default: undefined },
-      width_mm: { type: jsPsych.plugins.parameterType.INT, default: undefined },
-      scale: { type: jsPsych.plugins.parameterType.FUNCTION, default: undefined }
-    }
-  },
+const imageLineResponsePlugin = {
   trial: function(display_element, parameters) {
     const k = parameters.scale();
     const cx = window.innerWidth / 2;
@@ -129,11 +114,7 @@ jsPsych.plugins["image-line-response"] = {
 };
 
 // Плагин калибровки
-jsPsych.plugins["calibration"] = {
-  info: {
-    name: "calibration",
-    parameters: {}
-  },
+const calibrationPlugin = {
   trial: function(display_element, parameters) {
     const target_mm = CONFIG.CALIB_MM;
     let width_px = Math.round(window.innerWidth * 0.35);
@@ -169,11 +150,7 @@ jsPsych.plugins["calibration"] = {
 };
 
 // Плагин демографии
-jsPsych.plugins["demographics"] = {
-  info: {
-    name: "demographics",
-    parameters: {}
-  },
+const demographicsPlugin = {
   trial: function(display_element, parameters) {
     display_element.innerHTML = `
       <div style="max-width:560px;margin:60px auto;text-align:left;">
@@ -222,18 +199,18 @@ const timeline = [];
 
 timeline.push(instr(`<h2>Исследование восприятия</h2><p>Вам будет предложено оценивать ширину изображений на экране.</p><p>Эксперимент займёт около 10–15 минут.</p><p>Перед началом вам понадобится обычная линейка (для настройки масштаба экрана).</p>`));
 
-timeline.push({ type: "demographics" });
+timeline.push({ type: demographicsPlugin });
 
 timeline.push(instr(`<h2>Настройка масштаба</h2><p>Сейчас появится чёрная полоса. Измерьте её линейкой и с помощью стрелок на клавиатуре сделайте так, чтобы её длина была ровно <b>100 мм</b>.</p><p>Линейка нужна только для этого шага — в самом эксперименте прикладывать линейку к картинкам нельзя.</p>`));
 
 let SCALE = null;
-timeline.push({ type: "calibration", on_finish: (data) => { SCALE = data.px_per_mm; } });
+timeline.push({ type: calibrationPlugin, on_finish: (data) => { SCALE = data.px_per_mm; } });
 
 timeline.push(instr(`<h2>Тренировка</h2><p>Сейчас вы потренируетесь оценивать ширину изображения.</p><p>В центре экрана появится картинка. Ваша задача — оценить её <b>максимальную горизонтальную ширину</b>: расстояние от крайней левой до крайней правой точки, включая выступающие части.</p><p>Ниже изображения находится линия с вертикальной отметкой слева. Щёлкните мышью по линии так, чтобы расстояние от внешнего левого края начальной отметки до <b>внешнего правого края</b> вашей отметки совпало с видимой шириной изображения.</p><p>Можно изменить ответ повторным щелчком. Когда будете готовы — нажмите <b>Пробел</b>. Оценивайте на глаз, не прикладывайте линейку или пальцы.</p><p>Потренируйтесь на этой картинке несколько раз, а затем начнётся основная часть, где вокруг центрального изображения появятся другие.</p>`));
 
 for (let i = 0; i < CONFIG.trainTrials; i++) {
   timeline.push({
-    type: "image-line-response",
+    type: imageLineResponsePlugin,
     block: "training",
     scale: () => SCALE,
     src: CONFIG.trainSrc,
@@ -248,7 +225,7 @@ timeline.push(instr(`<h2>Основная часть</h2><p>В центре эк
 
 for (const tr of buildMainList()) {
   timeline.push({
-    type: "image-line-response",
+    type: imageLineResponsePlugin,
     block: "main",
     scale: () => SCALE,
     src: tr.src, filename: tr.filename,
