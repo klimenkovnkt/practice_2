@@ -28,16 +28,39 @@ jsPsych.data.addProperties({ subject_id });
 
 let SCALE = null;
 
+/* ---------- ИНСТРУКЦИЯ (пробел) ---------- */
 function instr(stimulus) {
   return {
     type: jsPsychHtmlKeyboardResponse,
     stimulus: stimulus,
-    choices: " ",
+    choices: [" "],
     trial_duration: null,
     prompt: "<p><i>Нажмите Пробел, чтобы продолжить.</i></p>"
   };
 }
 
+/* ---------- ISI-ЭКРАН: кнопка в центре (мышь оказывается в центре) ---------- */
+function isiScreen() {
+  return {
+    type: jsPsychHtmlKeyboardResponse,
+    stimulus: `
+      <div style="position:absolute;left:0;top:0;width:100%;height:100%;
+                  display:flex;align-items:center;justify-content:center;background:#fff;">
+        <button id="isi-btn" class="jspsych-btn" style="font-size:20px;padding:15px 35px;">
+          Нажмите, чтобы продолжить
+        </button>
+      </div>`,
+    choices: "NO_KEYS",
+    trial_duration: null,
+    on_load: function() {
+      document.querySelector("#isi-btn").addEventListener("click", function() {
+        jsPsych.finishTrial({ trial_kind: "isi" });
+      });
+    }
+  };
+}
+
+/* ---------- ПРОБА С ОЦЕНКОЙ ШИРИНЫ ---------- */
 function createTrial(params) {
   return {
     type: jsPsychHtmlKeyboardResponse,
@@ -53,12 +76,6 @@ function createTrial(params) {
     choices: "NO_KEYS",
     trial_duration: null,
     on_load: function() {
-      const cross = document.createElement("div");
-      cross.style.cssText = "position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:40px;height:40px;pointer-events:none;z-index:9999;";
-      cross.innerHTML = '<svg width="40" height="40"><line x1="0" y1="20" x2="40" y2="20" stroke="red" stroke-width="3"/><line x1="20" y1="0" x2="20" y2="40" stroke="red" stroke-width="3"/></svg>';
-      document.body.appendChild(cross);
-      setTimeout(() => cross.remove(), 700);
-
       const k = SCALE;
       const cx = window.innerWidth / 2;
       const cy = window.innerHeight / 2;
@@ -118,7 +135,7 @@ function createTrial(params) {
         if (response === null) return;
         document.removeEventListener("keydown", onKey);
         jsPsych.finishTrial({
-          trial_type: "image-line-response",
+          trial_kind: "image-line-response",   // <-- НЕ trial_type!
           block: params.block,
           stimulus: params.src,
           filename: params.filename || null,
@@ -137,6 +154,52 @@ function createTrial(params) {
   };
 }
 
+/* ---------- КАЛИБРОВКА НА КНОПКАХ (мышью, без клавиатуры) ---------- */
+function calibrationScreen() {
+  return {
+    type: jsPsychHtmlKeyboardResponse,
+    stimulus: `
+      <div style="position:absolute;left:0;top:0;width:100%;height:100%;background:#fff;user-select:none;">
+        <p style="text-align:center;font-size:18px;margin-top:20px;">
+          Приложите линейку к чёрной полосе ниже и кнопками сделайте её длину
+          ровно <b>100 мм</b>.<br>
+          Когда готово — нажмите «Готово».
+        </p>
+        <div id="calib-line" style="position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);height:4px;background:#000;"></div>
+        <div style="position:absolute;left:50%;top:70%;transform:translateX(-50%);display:flex;gap:10px;">
+          <button class="jspsych-btn calib-btn" data-delta="-10">−10 мм</button>
+          <button class="jspsych-btn calib-btn" data-delta="-1">−1 мм</button>
+          <button class="jspsych-btn calib-btn" data-delta="1">+1 мм</button>
+          <button class="jspsych-btn calib-btn" data-delta="10">+10 мм</button>
+          <button class="jspsych-btn" id="calib-done" style="background:#4CAF50;color:#fff;">Готово</button>
+        </div>
+      </div>`,
+    choices: "NO_KEYS",
+    trial_duration: null,
+    on_load: function() {
+      const target_mm = CONFIG.CALIB_MM;
+      let width_px = Math.round(window.innerWidth * 0.35);
+      const line = document.querySelector("#calib-line");
+      line.style.width = width_px + "px";
+
+      document.querySelectorAll(".calib-btn").forEach(btn => {
+        btn.addEventListener("click", function(e) {
+          e.preventDefault();
+          const delta = parseInt(btn.getAttribute("data-delta"), 10);
+          width_px = Math.max(20, width_px + delta);
+          line.style.width = width_px + "px";
+        });
+      });
+
+      document.querySelector("#calib-done").addEventListener("click", function() {
+        SCALE = width_px / target_mm;
+        jsPsych.finishTrial({ trial_kind: "calibration", px_per_mm: SCALE, width_px: width_px });
+      });
+    }
+  };
+}
+
+/* ---------- СПИСОК ПРОБ ---------- */
 const CATS = ["dogs", "cats", "shoes", "bags"];
 const CONTEXTS = ["identical", "same", "near", "different"];
 const SETS = ["A", "B"];
@@ -151,6 +214,7 @@ function buildMainList() {
   return jsPsych.randomization.shuffle(list);
 }
 
+/* ---------- TIMELINE ---------- */
 const timeline = [];
 
 timeline.push(instr(`<h2>Исследование восприятия</h2><p>Вам будет предложено оценивать ширину изображений на экране.</p><p>Эксперимент займёт около 10–15 минут.</p><p>Перед началом вам понадобится обычная линейка (для настройки масштаба экрана).</p>`));
@@ -174,52 +238,19 @@ timeline.push({
       const name = document.querySelector("#demo-name").value.trim();
       if (!group || !name) { alert("Пожалуйста, заполните оба поля."); return; }
       jsPsych.data.addProperties({ group, name });
-      jsPsych.finishTrial({ trial_type: "demographics", group, name });
+      jsPsych.finishTrial({ trial_kind: "demographics", group, name });
     });
   }
 });
 
-timeline.push(instr(`<h2>Настройка масштаба</h2><p>Сейчас появится чёрная полоса. Приложите к ней линейку и с помощью стрелок на клавиатуре сделайте так, чтобы её длина была ровно <b>100 мм</b>.</p><p><b>Нажмите Пробел, чтобы начать калибровку.</b></p>`));
+timeline.push(instr(`<h2>Настройка масштаба</h2><p>Сейчас появится чёрная полоса. Приложите к ней линейку и кнопками под сделайте её длину ровно <b>100 мм</b>.</p><p>Линейка нужна только для этого шага — в самом эксперименте прикладывать линейку к картинкам нельзя.</p>`));
 
-timeline.push({
-  type: jsPsychHtmlKeyboardResponse,
-  stimulus: `
-    <div style="position:absolute;left:0;top:0;width:100%;height:100%;background:#fff;user-select:none;">
-      <p style="text-align:center;font-size:18px;margin-top:20px;">
-        Приложите линейку к чёрной полосе ниже.<br>
-        Стрелки ←/→ меняют длину на 1 мм, ↑/↓ — на 10 мм.<br>
-        Сделайте полосу ровно <b>100 мм</b> и нажмите <b>Пробел</b>.
-      </p>
-      <div id="calib-line" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:4px;background:#000;"></div>
-    </div>`,
-  choices: "NO_KEYS",
-  trial_duration: null,
-  on_load: function() {
-    let width_px = Math.round(window.innerWidth * 0.35);
-    const line = document.querySelector("#calib-line");
-    line.style.width = width_px + "px";
-    function onKey(e) {
-      if (e.code === "ArrowLeft") width_px = Math.max(50, width_px - 1);
-      else if (e.code === "ArrowRight") width_px += 1;
-      else if (e.code === "ArrowDown") width_px = Math.max(50, width_px - 10);
-      else if (e.code === "ArrowUp") width_px += 10;
-      else if (e.code === "Space") {
-        e.preventDefault();
-        document.removeEventListener("keydown", onKey);
-        SCALE = width_px / CONFIG.CALIB_MM;
-        jsPsych.finishTrial({ trial_type: "calibration", px_per_mm: SCALE });
-        return;
-      } else return;
-      e.preventDefault();
-      line.style.width = width_px + "px";
-    }
-    document.addEventListener("keydown", onKey);
-  }
-});
+timeline.push(calibrationScreen());
 
-timeline.push(instr(`<h2>Тренировка</h2><p>Сейчас вы потренируетесь оценивать ширину изображения.</p><p>В центре экрана появится картинка. Ваша задача — оценить её <b>максимальную горизонтальную ширину</b>: расстояние от крайней левой до крайней правой точки, включая выступающие части.</p><p>Ниже изображения находится линия с вертикальной отметкой слева. Щёлкните мышью по линии так, чтобы расстояние от внешнего левого края начальной отметки до <b>внешнего правого края</b> вашей отметки совпало с видимой шириной изображения.</p><p>Можно изменить ответ повторным щелчком. Когда будете готовы — нажмите <b>Пробел</b>. Оценивайте на глаз, не прикладывайте линейку или пальцы.</p><p>Потренируйтесь на этой картинке несколько раз, а затем начнётся основная часть.</p>`));
+timeline.push(instr(`<h2>Тренировка</h2><p>Сейчас вы потренируетесь оценивать ширину изображения.</p><p>В центре экрана появится картинка. Ваша задача — оценить её <b>максимальную горизонтальную ширину</b>: расстояние от крайней левой до крайней правой точки, включая выступающие части.</p><p>Ниже изображения находится линия с вертикальной отметкой слева. Щёлкните мышью по линии так, чтобы расстояние от внешнего левого края начальной отметки до <b>внешнего правого края</b> вашей отметки совпало с видимой шириной изображения.</p><p>Можно изменить ответ повторным щелчком. Когда будете готовы — нажмите <b>Пробел</b>. Оценивайте на глаз, не прикладывайте линейку или пальцы.</p><p>Перед каждой пробой нажимайте кнопку в центре экрана — так вы будете начинать пробу с курсором по центру.</p>`));
 
 for (let i = 0; i < CONFIG.trainTrials; i++) {
+  timeline.push(isiScreen());
   timeline.push(createTrial({
     block: "training", src: CONFIG.trainSrc, filename: "dogs_target.png",
     target: "dogs", train_width: null, width_mm: CONFIG.trainWidthMM, showTraining: true
@@ -229,6 +260,7 @@ for (let i = 0; i < CONFIG.trainTrials; i++) {
 timeline.push(instr(`<h2>Основная часть</h2><p>В центре экрана Вам будет показано изображение. В основном блоке эксперимента вокруг него могут появляться другие изображения. Оценивайте <b>только ширину центрального изображения</b> — расстояние от его крайней левой до крайней правой точки, включая выступающие части. Для пары обуви оценивайте ширину всей пары.</p><p>Ниже находится линия с отметкой слева. Щёлкните по ней так, чтобы расстояние от внешнего левого края начальной отметки до внешнего правого края вашей отметки совпадало с видимой шириной центрального изображения. Вы можете изменить ответ повторным щелчком. Когда будете готовы, нажмите Пробел.</p><p>Оценивайте на глаз, не прикладывайте к рисункам линейку, пальцы или другие предметы.</p>`));
 
 for (const tr of buildMainList()) {
+  timeline.push(isiScreen());
   timeline.push(createTrial({
     block: "main", src: tr.src, filename: tr.filename, target: tr.target,
     context: tr.context, set: tr.set, inducer_size: tr.inducer_size, showTraining: false
@@ -240,17 +272,16 @@ timeline.push({
   stimulus: `<h2>Спасибо за прохождение!</h2><p>Данные сохранены на сервере. Если по какой-то причине данные не сохранились, нажмите кнопку ниже, чтобы скачать копию результатов.</p>`,
   choices: ["Скачать данные (CSV)"],
   button_html: '<button class="jspsych-btn">%choice%</button>',
-  on_finish: function() {
-    downloadCSV();
-  }
+  on_finish: function() { downloadCSV(); }
 });
 
 jsPsych.run(timeline);
 
+/* ---------- CSV ---------- */
 function downloadCSV() {
   const cols = ["subject_id","group","name","block","filename","target","context","set","inducer_size","train_width","response_mm","n_clicks","rt"];
   const rows = [cols.join(",")];
-  jsPsych.data.get().filter({ trial_type: "image-line-response" }).trials.forEach(t => {
+  jsPsych.data.get().filter({ trial_kind: "image-line-response" }).trials.forEach(t => {
     rows.push(cols.map(c => {
       const v = t[c];
       return (typeof v === "string" && v.includes(",")) ? `"${v}"` : (v ?? "");
