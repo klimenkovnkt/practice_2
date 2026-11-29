@@ -27,8 +27,6 @@ const subject_id = jsPsych.randomization.randomID(10);
 jsPsych.data.addProperties({ subject_id });
 
 let SCALE = null;
-let participantGroup = '';
-let participantName = '';
 
 function instr(stimulus) {
   return {
@@ -56,6 +54,13 @@ function createImageLineTrial(params, showTrainingLabel = false) {
     choices: [" "],
     trial_duration: null,
     on_load: function() {
+      // Визуальный крестик в центре на 300 мс (программно курсор переместить нельзя)
+      const crosshair = document.createElement("div");
+      crosshair.style.cssText = "position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:20px;height:20px;pointer-events:none;z-index:1000;";
+      crosshair.innerHTML = `<svg width="20" height="20"><line x1="0" y1="10" x2="20" y2="10" stroke="red" stroke-width="2"/><line x1="10" y1="0" x2="10" y2="20" stroke="red" stroke-width="2"/></svg>`;
+      document.body.appendChild(crosshair);
+      setTimeout(() => crosshair.remove(), 300);
+
       const k = SCALE;
       const cx = window.innerWidth / 2;
       const cy = window.innerHeight / 2;
@@ -157,12 +162,11 @@ function buildMainList() {
 
 const timeline = [];
 
-// Вступление
 timeline.push(instr(`<h2>Исследование восприятия</h2><p>Вам будет предложено оценивать ширину изображений на экране.</p><p>Эксперимент займёт около 10–15 минут.</p><p>Перед началом вам понадобится обычная линейка (для настройки масштаба экрана).</p>`));
 
-// Демография - используем html-button-response с явной кнопкой
+// Демография — исправленная версия с кастомной кнопкой
 timeline.push({
-  type: jsPsychHtmlButtonResponse,
+  type: jsPsychHtmlKeyboardResponse,
   stimulus: `
     <div style="max-width:560px;margin:60px auto;text-align:left;">
       <h2>Информация об участнике</h2>
@@ -170,27 +174,29 @@ timeline.push({
       <input id="demo-group" type="text" style="font-size:16px;padding:6px;width:160px;">
       <p>Имя и фамилия:</p>
       <input id="demo-name" type="text" style="font-size:16px;padding:6px;width:300px;">
+      <p><button id="demo-next" class="jspsych-btn">Продолжить</button></p>
     </div>`,
-  choices: ["Продолжить"],
-  button_html: '<button class="jspsych-btn">%choice%</button>',
-  on_finish: function() {
-    const group = document.querySelector("#demo-group").value.trim();
-    const name = document.querySelector("#demo-name").value.trim();
-    if (!group || !name) {
-      alert("Пожалуйста, заполните оба поля.");
-      return { group: null, name: null };
-    }
-    participantGroup = group;
-    participantName = name;
-    jsPsych.data.addProperties({ group: group, name: name });
-    return { group: group, name: name };
+  choices: "NO_KEYS",
+  trial_duration: null,
+  on_load: function() {
+    document.querySelector("#demo-next").addEventListener("click", function() {
+      const group = document.querySelector("#demo-group").value.trim();
+      const name = document.querySelector("#demo-name").value.trim();
+      if (!group || !name) {
+        alert("Пожалуйста, заполните оба поля.");
+        return;
+      }
+      jsPsych.data.addProperties({ group: group, name: name });
+      jsPsych.finishTrial({ trial_type: "demographics", group: group, name: name });
+    });
+  },
+  on_finish: function(data) {
+    return { group: data.group, name: data.name };
   }
 });
 
-// Инструкция перед калибровкой
 timeline.push(instr(`<h2>Настройка масштаба</h2><p>Сейчас появится чёрная полоса. Приложите к ней линейку и с помощью стрелок на клавиатуре сделайте так, чтобы её длина была ровно <b>100 мм</b>.</p><p><b>Нажмите Пробел, чтобы начать калибровку.</b></p>`));
 
-// Калибровка - отдельный экран
 timeline.push({
   type: jsPsychHtmlKeyboardResponse,
   stimulus: `
@@ -231,10 +237,8 @@ timeline.push({
   }
 });
 
-// Инструкция перед тренировкой
 timeline.push(instr(`<h2>Тренировка</h2><p>Сейчас вы потренируетесь оценивать ширину изображения.</p><p>В центре экрана появится картинка. Ваша задача — оценить её <b>максимальную горизонтальную ширину</b>: расстояние от крайней левой до крайней правой точки, включая выступающие части.</p><p>Ниже изображения находится линия с вертикальной отметкой слева. Щёлкните мышью по линии так, чтобы расстояние от внешнего левого края начальной отметки до <b>внешнего правого края</b> вашей отметки совпало с видимой шириной изображения.</p><p>Можно изменить ответ повторным щелчком. Когда будете готовы — нажмите <b>Пробел</b>. Оценивайте на глаз, не прикладывайте линейку или пальцы.</p><p>Потренируйтесь на этой картинке несколько раз, а затем начнётся основная часть, где вокруг центрального изображения появятся другие.</p>`));
 
-// Тренировочные пробы с надписью "ТРЕНИРОВКА"
 for (let i = 0; i < CONFIG.trainTrials; i++) {
   timeline.push(createImageLineTrial({
     block: "training",
@@ -246,10 +250,8 @@ for (let i = 0; i < CONFIG.trainTrials; i++) {
   }, true));
 }
 
-// Инструкция перед основной частью
 timeline.push(instr(`<h2>Основная часть</h2><p>В центре экрана Вам будет показано изображение. В основном блоке эксперимента вокруг него могут появляться другие изображения. Оценивайте <b>только ширину центрального изображения</b> — расстояние от его крайней левой до крайней правой точки, включая выступающие части. Для пары обуви оценивайте ширину всей пары.</p><p>Ниже находится линия с отметкой слева. Щёлкните по ней так, чтобы расстояние от внешнего левого края начальной отметки до внешнего правого края вашей отметки совпадало с видимой шириной центрального изображения. Вы можете изменить ответ повторным щелчком. Когда будете готовы, нажмите Пробел.</p><p>Оценивайте на глаз, не прикладывайте к рисункам линейку, пальцы или другие предметы.</p>`));
 
-// Основные пробы без надписи
 for (const tr of buildMainList()) {
   timeline.push(createImageLineTrial({
     block: "main",
@@ -262,7 +264,6 @@ for (const tr of buildMainList()) {
   }, false));
 }
 
-// Финал
 timeline.push({
   type: jsPsychHtmlButtonResponse,
   stimulus: `<h2>Спасибо за прохождение!</h2><p>Данные сохранены на сервере. Если по какой-то причине данные не сохранились, нажмите кнопку ниже, чтобы скачать копию результатов.</p>`,
