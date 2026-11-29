@@ -2,7 +2,7 @@ const CONFIG = {
   experiment_id: "h37fQ4xxQEFD",
   stimuliDir: "images/",
   trainSrc: "images/dogs_target.png",
-  trainTrials: 6,
+  trainTrials: 3,
   trainWidthMM: 22,
   IMG_Y: 5,
   LINE_Y: -70, LINE_X0: -95, LINE_X1: -10, LINE_TH: 3,
@@ -27,6 +27,7 @@ const subject_id = jsPsych.randomization.randomID(10);
 jsPsych.data.addProperties({ subject_id });
 
 let SCALE = null;
+let allTrialData = []; // Глобальный массив для хранения данных всех проб
 
 function instr(stimulus) {
   return {
@@ -38,11 +39,14 @@ function instr(stimulus) {
   };
 }
 
-function createImageLineTrial(params) {
+function createImageLineTrial(params, showTrainingLabel = false) {
   return {
     type: jsPsychHtmlKeyboardResponse,
     stimulus: function() {
+      const trainingLabel = showTrainingLabel ? 
+        '<div style="position:absolute;top:20px;left:50%;transform:translateX(-50%);font-size:24px;font-weight:bold;color:#666;">ТРЕНИРОВКА</div>' : '';
       return `
+        ${trainingLabel}
         <div id="trial-container" style="position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;user-select:none;background:#fff;">
           <img id="stim-img" src="${params.src}" style="position:absolute;visibility:hidden;">
           <svg id="line-svg" style="position:absolute;left:0;top:0;width:100%;height:100%;cursor:crosshair;"></svg>
@@ -120,7 +124,7 @@ function createImageLineTrial(params) {
         return { response: null, rt: null };
       }
       
-      return {
+      const trialData = {
         trial_type: "image-line-response",
         block: params.block,
         stimulus: params.src,
@@ -134,6 +138,9 @@ function createImageLineTrial(params) {
         n_clicks: nClicks,
         rt: Math.round(performance.now() - t0)
       };
+      
+      allTrialData.push(trialData);
+      return trialData;
     }
   };
 }
@@ -186,7 +193,7 @@ timeline.push({
   }
 });
 
-timeline.push(instr(`<h2>Настройка масштаба</h2><p>Сейчас появится чёрная полоса. Измерьте её линейкой и с помощью стрелок на клавиатуре сделайте так, чтобы её длина была ровно <b>100 мм</b>.</p><p>Линейка нужна только для этого шага — в самом эксперименте прикладывать линейку к картинкам нельзя.</p>`));
+timeline.push(instr(`<h2>Настройка масштаба</h2><p>Сейчас появится чёрная полоса. Измерьте её линейкой и с помощью стрелок на клавиатуре сделайте так, чтобы её длина была ровно <b>100 мм</b>.</p><p>Линейка нужна только для этого шага — в самом эксперименте прикладывать линейку к картинкам нельзя.</p><p><b>Нажмите Пробел, чтобы начать калибровку.</b></p>`));
 
 timeline.push({
   type: jsPsychHtmlKeyboardResponse,
@@ -240,7 +247,7 @@ for (let i = 0; i < CONFIG.trainTrials; i++) {
     target: "dogs",
     train_width: null,
     width_mm: CONFIG.trainWidthMM
-  }));
+  }, true));
 }
 
 timeline.push(instr(`<h2>Основная часть</h2><p>В центре экрана Вам будет показано изображение. В основном блоке эксперимента вокруг него могут появляться другие изображения. Оценивайте <b>только ширину центрального изображения</b> — расстояние от его крайней левой до крайней правой точки, включая выступающие части. Для пары обуви оценивайте ширину всей пары.</p><p>Ниже находится линия с отметкой слева. Щёлкните по ней так, чтобы расстояние от внешнего левого края начальной отметки до внешнего правого края вашей отметки совпадало с видимой шириной центрального изображения. Вы можете изменить ответ повторным щелчком. Когда будете готовы, нажмите Пробел.</p><p>Оценивайте на глаз, не прикладывайте к рисункам линейку, пальцы или другие предметы.</p>`));
@@ -254,7 +261,7 @@ for (const tr of buildMainList()) {
     context: tr.context,
     set: tr.set,
     inducer_size: tr.inducer_size
-  }));
+  }, false));
 }
 
 timeline.push({
@@ -270,12 +277,14 @@ jsPsych.run(timeline);
 function downloadCSV() {
   const cols = ["subject_id","group","name","block","filename","target","context","set","inducer_size","train_width","response_mm","n_clicks","rt"];
   const rows = [cols.join(",")];
-  jsPsych.data.get().filter({ trial_type: "image-line-response" }).trials.forEach(t => {
+  
+  allTrialData.forEach(t => {
     rows.push(cols.map(c => {
       const v = t[c];
       return (typeof v === "string" && v.includes(",")) ? `"${v}"` : (v ?? "");
     }).join(","));
   });
+  
   const blob = new Blob([rows.join("\n")], { type: "text/csv" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
