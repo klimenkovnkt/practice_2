@@ -27,22 +27,14 @@ const subject_id = jsPsych.randomization.randomID(10);
 jsPsych.data.addProperties({ subject_id });
 
 let SCALE = null;
+let participantGroup = '';
+let participantName = '';
 
-function instr(stimulus) {
-  return {
-    type: jsPsychHtmlKeyboardResponse,
-    stimulus: stimulus,
-    choices: [" "],
-    trial_duration: null,
-    prompt: "<p><i>Нажмите Пробел, чтобы продолжить.</i></p>"
-  };
-}
-
-function createImageLineTrial(params, showTrainingLabel = false) {
+function createTrial(params) {
   return {
     type: jsPsychHtmlKeyboardResponse,
     stimulus: function() {
-      const trainingLabel = showTrainingLabel ? 
+      const trainingLabel = params.showTraining ? 
         '<div style="position:absolute;top:20px;left:50%;transform:translateX(-50%);font-size:24px;font-weight:bold;color:#666;">ТРЕНИРОВКА</div>' : '';
       return `
         ${trainingLabel}
@@ -54,12 +46,12 @@ function createImageLineTrial(params, showTrainingLabel = false) {
     choices: [" "],
     trial_duration: null,
     on_load: function() {
-      // Визуальный крестик в центре на 300 мс (программно курсор переместить нельзя)
+      // Визуальный крестик в центре на 500 мс
       const crosshair = document.createElement("div");
-      crosshair.style.cssText = "position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:20px;height:20px;pointer-events:none;z-index:1000;";
-      crosshair.innerHTML = `<svg width="20" height="20"><line x1="0" y1="10" x2="20" y2="10" stroke="red" stroke-width="2"/><line x1="10" y1="0" x2="10" y2="20" stroke="red" stroke-width="2"/></svg>`;
+      crosshair.style.cssText = "position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:30px;height:30px;pointer-events:none;z-index:1000;";
+      crosshair.innerHTML = '<svg width="30" height="30"><line x1="0" y1="15" x2="30" y2="15" stroke="red" stroke-width="2"/><line x1="15" y1="0" x2="15" y2="30" stroke="red" stroke-width="2"/></svg>';
       document.body.appendChild(crosshair);
-      setTimeout(() => crosshair.remove(), 300);
+      setTimeout(() => crosshair.remove(), 500);
 
       const k = SCALE;
       const cx = window.innerWidth / 2;
@@ -115,19 +107,13 @@ function createImageLineTrial(params, showTrainingLabel = false) {
         markRect = rect(x_mm - CONFIG.MARK_TH, CONFIG.MARK_TH, CONFIG.LINE_Y + CONFIG.MARK_H / 2, CONFIG.MARK_H);
       });
 
-      window._currentTrialData = {
-        response: response,
-        nClicks: nClicks,
-        t0: t0,
-        params: params
-      };
+      window._trialData = { response, nClicks, t0, params };
     },
     on_finish: function() {
-      const data = window._currentTrialData;
+      const data = window._trialData;
       if (!data || data.response === null) {
         return { response: null, rt: null };
       }
-      
       return {
         trial_type: "image-line-response",
         block: data.params.block,
@@ -162,9 +148,16 @@ function buildMainList() {
 
 const timeline = [];
 
-timeline.push(instr(`<h2>Исследование восприятия</h2><p>Вам будет предложено оценивать ширину изображений на экране.</p><p>Эксперимент займёт около 10–15 минут.</p><p>Перед началом вам понадобится обычная линейка (для настройки масштаба экрана).</p>`));
+// Вступление
+timeline.push({
+  type: jsPsychHtmlKeyboardResponse,
+  stimulus: `<h2>Исследование восприятия</h2><p>Вам будет предложено оценивать ширину изображений на экране.</p><p>Эксперимент займёт около 10–15 минут.</p><p>Перед началом вам понадобится обычная линейка (для настройки масштаба экрана).</p>`,
+  choices: [" "],
+  trial_duration: null,
+  prompt: "<p><i>Нажмите Пробел, чтобы продолжить.</i></p>"
+});
 
-// Демография — исправленная версия с кастомной кнопкой
+// Демография
 timeline.push({
   type: jsPsychHtmlKeyboardResponse,
   stimulus: `
@@ -186,6 +179,8 @@ timeline.push({
         alert("Пожалуйста, заполните оба поля.");
         return;
       }
+      participantGroup = group;
+      participantName = name;
       jsPsych.data.addProperties({ group: group, name: name });
       jsPsych.finishTrial({ trial_type: "demographics", group: group, name: name });
     });
@@ -195,8 +190,16 @@ timeline.push({
   }
 });
 
-timeline.push(instr(`<h2>Настройка масштаба</h2><p>Сейчас появится чёрная полоса. Приложите к ней линейку и с помощью стрелок на клавиатуре сделайте так, чтобы её длина была ровно <b>100 мм</b>.</p><p><b>Нажмите Пробел, чтобы начать калибровку.</b></p>`));
+// Инструкция калибровки
+timeline.push({
+  type: jsPsychHtmlKeyboardResponse,
+  stimulus: `<h2>Настройка масштаба</h2><p>Сейчас появится чёрная полоса. Приложите к ней линейку и с помощью стрелок на клавиатуре сделайте так, чтобы её длина была ровно <b>100 мм</b>.</p><p><b>Нажмите Пробел, чтобы начать калибровку.</b></p>`,
+  choices: [" "],
+  trial_duration: null,
+  prompt: "<p><i>Нажмите Пробел, чтобы продолжить.</i></p>"
+});
 
+// Калибровка
 timeline.push({
   type: jsPsychHtmlKeyboardResponse,
   stimulus: `
@@ -237,33 +240,52 @@ timeline.push({
   }
 });
 
-timeline.push(instr(`<h2>Тренировка</h2><p>Сейчас вы потренируетесь оценивать ширину изображения.</p><p>В центре экрана появится картинка. Ваша задача — оценить её <b>максимальную горизонтальную ширину</b>: расстояние от крайней левой до крайней правой точки, включая выступающие части.</p><p>Ниже изображения находится линия с вертикальной отметкой слева. Щёлкните мышью по линии так, чтобы расстояние от внешнего левого края начальной отметки до <b>внешнего правого края</b> вашей отметки совпало с видимой шириной изображения.</p><p>Можно изменить ответ повторным щелчком. Когда будете готовы — нажмите <b>Пробел</b>. Оценивайте на глаз, не прикладывайте линейку или пальцы.</p><p>Потренируйтесь на этой картинке несколько раз, а затем начнётся основная часть, где вокруг центрального изображения появятся другие.</p>`));
+// Инструкция тренировки
+timeline.push({
+  type: jsPsychHtmlKeyboardResponse,
+  stimulus: `<h2>Тренировка</h2><p>Сейчас вы потренируетесь оценивать ширину изображения.</p><p>В центре экрана появится картинка. Ваша задача — оценить её <b>максимальную горизонтальную ширину</b>: расстояние от крайней левой до крайней правой точки, включая выступающие части.</p><p>Ниже изображения находится линия с вертикальной отметкой слева. Щёлкните мышью по линии так, чтобы расстояние от внешнего левого края начальной отметки до <b>внешнего правого края</b> вашей отметки совпало с видимой шириной изображения.</p><p>Можно изменить ответ повторным щелчком. Когда будете готовы — нажмите <b>Пробел</b>. Оценивайте на глаз, не прикладывайте линейку или пальцы.</p><p>Потренируйтесь на этой картинке несколько раз, а затем начнётся основная часть.</p>`,
+  choices: [" "],
+  trial_duration: null,
+  prompt: "<p><i>Нажмите Пробел, чтобы продолжить.</i></p>"
+});
 
+// Тренировочные пробы
 for (let i = 0; i < CONFIG.trainTrials; i++) {
-  timeline.push(createImageLineTrial({
+  timeline.push(createTrial({
     block: "training",
     src: CONFIG.trainSrc,
     filename: "dogs_target.png",
     target: "dogs",
     train_width: null,
-    width_mm: CONFIG.trainWidthMM
-  }, true));
+    width_mm: CONFIG.trainWidthMM,
+    showTraining: true
+  }));
 }
 
-timeline.push(instr(`<h2>Основная часть</h2><p>В центре экрана Вам будет показано изображение. В основном блоке эксперимента вокруг него могут появляться другие изображения. Оценивайте <b>только ширину центрального изображения</b> — расстояние от его крайней левой до крайней правой точки, включая выступающие части. Для пары обуви оценивайте ширину всей пары.</p><p>Ниже находится линия с отметкой слева. Щёлкните по ней так, чтобы расстояние от внешнего левого края начальной отметки до внешнего правого края вашей отметки совпадало с видимой шириной центрального изображения. Вы можете изменить ответ повторным щелчком. Когда будете готовы, нажмите Пробел.</p><p>Оценивайте на глаз, не прикладывайте к рисункам линейку, пальцы или другие предметы.</p>`));
+// Инструкция основной части
+timeline.push({
+  type: jsPsychHtmlKeyboardResponse,
+  stimulus: `<h2>Основная часть</h2><p>В центре экрана Вам будет показано изображение. В основном блоке эксперимента вокруг него могут появляться другие изображения. Оценивайте <b>только ширину центрального изображения</b> — расстояние от его крайней левой до крайней правой точки, включая выступающие части. Для пары обуви оценивайте ширину всей пары.</p><p>Ниже находится линия с отметкой слева. Щёлкните по ней так, чтобы расстояние от внешнего левого края начальной отметки до внешнего правого края вашей отметки совпадало с видимой шириной центрального изображения. Вы можете изменить ответ повторным щелчком. Когда будете готовы, нажмите Пробел.</p><p>Оценивайте на глаз, не прикладывайте к рисункам линейку, пальцы или другие предметы.</p>`,
+  choices: [" "],
+  trial_duration: null,
+  prompt: "<p><i>Нажмите Пробел, чтобы продолжить.</i></p>"
+});
 
+// Основные пробы
 for (const tr of buildMainList()) {
-  timeline.push(createImageLineTrial({
+  timeline.push(createTrial({
     block: "main",
     src: tr.src,
     filename: tr.filename,
     target: tr.target,
     context: tr.context,
     set: tr.set,
-    inducer_size: tr.inducer_size
-  }, false));
+    inducer_size: tr.inducer_size,
+    showTraining: false
+  }));
 }
 
+// Финал
 timeline.push({
   type: jsPsychHtmlButtonResponse,
   stimulus: `<h2>Спасибо за прохождение!</h2><p>Данные сохранены на сервере. Если по какой-то причине данные не сохранились, нажмите кнопку ниже, чтобы скачать копию результатов.</p>`,
