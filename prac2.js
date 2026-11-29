@@ -6,7 +6,7 @@ const CONFIG = {
   trainWidthMM: 22,
   IMG_Y: 5,
   LINE_Y: -70, LINE_X0: -95, LINE_X1: -10, LINE_TH: 3,
-  STOP_X0: -95, STOP_X1: -94.5, STOP_H: 10,
+  STOP_X0: -95, STOP_X1: -94.5, STOP_H: 10, STOP_TH: 0.5,
   MARK_H: 10, MARK_TH: 0.5,
   ZONE_X0: -94.5, ZONE_X1: -10, ZONE_Y0: -77, ZONE_Y1: -63,
   CALIB_MM: 100,
@@ -28,7 +28,6 @@ jsPsych.data.addProperties({ subject_id });
 
 let SCALE = null;
 
-/* ---------- ИНСТРУКЦИЯ (пробел) ---------- */
 function instr(stimulus) {
   return {
     type: jsPsychHtmlKeyboardResponse,
@@ -39,7 +38,6 @@ function instr(stimulus) {
   };
 }
 
-/* ---------- ISI-ЭКРАН: кнопка в центре (мышь оказывается в центре) ---------- */
 function isiScreen() {
   return {
     type: jsPsychHtmlKeyboardResponse,
@@ -60,7 +58,6 @@ function isiScreen() {
   };
 }
 
-/* ---------- ПРОБА С ОЦЕНКОЙ ШИРИНЫ ---------- */
 function createTrial(params) {
   return {
     type: jsPsychHtmlKeyboardResponse,
@@ -135,7 +132,7 @@ function createTrial(params) {
         if (response === null) return;
         document.removeEventListener("keydown", onKey);
         jsPsych.finishTrial({
-          trial_kind: "image-line-response",   // <-- НЕ trial_type!
+          trial_kind: "image-line-response",
           block: params.block,
           stimulus: params.src,
           filename: params.filename || null,
@@ -154,31 +151,31 @@ function createTrial(params) {
   };
 }
 
-/* ---------- КАЛИБРОВКА НА КНОПКАХ (мышью, без клавиатуры) ---------- */
 function calibrationScreen() {
   return {
     type: jsPsychHtmlKeyboardResponse,
     stimulus: `
-      <div style="position:absolute;left:0;top:0;width:100%;height:100%;background:#fff;user-select:none;">
-        <p style="text-align:center;font-size:18px;margin-top:20px;">
+      <div style="position:absolute;left:0;top:0;width:100%;height:100%;background:#fff;user-select:none;overflow:hidden;">
+        <p style="text-align:center;font-size:16px;margin-top:30px;padding:0 20px;">
           Приложите линейку к чёрной полосе ниже и кнопками сделайте её длину
           ровно <b>100 мм</b>.<br>
           Когда готово — нажмите «Готово».
         </p>
         <div id="calib-line" style="position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);height:4px;background:#000;"></div>
-        <div style="position:absolute;left:50%;top:70%;transform:translateX(-50%);display:flex;gap:10px;">
-          <button class="jspsych-btn calib-btn" data-delta="-10">−10 мм</button>
-          <button class="jspsych-btn calib-btn" data-delta="-1">−1 мм</button>
-          <button class="jspsych-btn calib-btn" data-delta="1">+1 мм</button>
-          <button class="jspsych-btn calib-btn" data-delta="10">+10 мм</button>
-          <button class="jspsych-btn" id="calib-done" style="background:#4CAF50;color:#fff;">Готово</button>
+        <div style="position:absolute;left:50%;top:75%;transform:translateX(-50%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:90%;">
+          <button class="jspsych-btn calib-btn" data-delta="-10" style="padding:8px 12px;font-size:14px;">−10 мм</button>
+          <button class="jspsych-btn calib-btn" data-delta="-1" style="padding:8px 12px;font-size:14px;">−1 мм</button>
+          <button class="jspsych-btn calib-btn" data-delta="1" style="padding:8px 12px;font-size:14px;">+1 мм</button>
+          <button class="jspsych-btn calib-btn" data-delta="10" style="padding:8px 12px;font-size:14px;">+10 мм</button>
+          <button class="jspsych-btn" id="calib-done" style="padding:8px 20px;font-size:14px;background:#4CAF50;color:#fff;">Готово</button>
         </div>
       </div>`,
     choices: "NO_KEYS",
     trial_duration: null,
     on_load: function() {
       const target_mm = CONFIG.CALIB_MM;
-      let width_px = Math.round(window.innerWidth * 0.35);
+      // Фиксированный начальный размер 400px (не зависит от разрешения)
+      let width_px = 400;
       const line = document.querySelector("#calib-line");
       line.style.width = width_px + "px";
 
@@ -199,7 +196,6 @@ function calibrationScreen() {
   };
 }
 
-/* ---------- СПИСОК ПРОБ ---------- */
 const CATS = ["dogs", "cats", "shoes", "bags"];
 const CONTEXTS = ["identical", "same", "near", "different"];
 const SETS = ["A", "B"];
@@ -214,7 +210,6 @@ function buildMainList() {
   return jsPsych.randomization.shuffle(list);
 }
 
-/* ---------- TIMELINE ---------- */
 const timeline = [];
 
 timeline.push(instr(`<h2>Исследование восприятия</h2><p>Вам будет предложено оценивать ширину изображений на экране.</p><p>Эксперимент займёт около 10–15 минут.</p><p>Перед началом вам понадобится обычная линейка (для настройки масштаба экрана).</p>`));
@@ -277,7 +272,6 @@ timeline.push({
 
 jsPsych.run(timeline);
 
-/* ---------- CSV ---------- */
 function downloadCSV() {
   const cols = ["subject_id","group","name","block","filename","target","context","set","inducer_size","train_width","response_mm","n_clicks","rt"];
   const rows = [cols.join(",")];
