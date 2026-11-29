@@ -151,54 +151,46 @@ function createTrial(params) {
   };
 }
 
+/* ---------- КАЛИБРОВКА ПОЛЗУНКОМ ПО ЛИНЕЙКЕ (точно на любом экране) ---------- */
 function calibrationScreen() {
   return {
     type: jsPsychHtmlKeyboardResponse,
     stimulus: `
       <div style="position:absolute;left:0;top:0;width:100%;height:100%;background:#fff;user-select:none;overflow:hidden;">
-        <p style="text-align:center;font-size:16px;margin-top:30px;padding:0 20px;">
+        <p style="text-align:center;font-size:16px;margin-top:30px;padding:0 20px;line-height:1.5;">
           Приложите линейку к чёрной полосе ниже.<br>
-          Кнопками сделайте её длину ровно <b>100 мм</b>.<br>
-          Когда готово — нажмите «Готово».
+          Двигайте ползунок, пока полоса физически не станет ровно <b>10 см (100 мм)</b>.<br>
+          Когда поймали — нажмите «Готово».
         </p>
-        <div id="calib-line" style="position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);height:4px;background:#000;width:100mm;"></div>
-        <div style="position:absolute;left:50%;top:68%;transform:translateX(-50%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:90%;">
-          <button class="jspsych-btn calib-btn" data-delta="-10" style="padding:8px 12px;font-size:14px;">−10 мм</button>
-          <button class="jspsych-btn calib-btn" data-delta="-1" style="padding:8px 12px;font-size:14px;">−1 мм</button>
-          <button class="jspsych-btn calib-btn" data-delta="1" style="padding:8px 12px;font-size:14px;">+1 мм</button>
-          <button class="jspsych-btn calib-btn" data-delta="10" style="padding:8px 12px;font-size:14px;">+10 мм</button>
-          <button class="jspsych-btn" id="calib-done" style="padding:8px 20px;font-size:14px;background:#4CAF50;color:#fff;">Готово</button>
+        <div id="calib-line" style="position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);height:4px;background:#000;width:380px;"></div>
+        <div style="position:absolute;left:50%;top:62%;transform:translateX(-50%);width:80%;max-width:600px;">
+          <input id="calib-slider" type="range" min="150" max="900" step="1" value="380"
+                 style="width:100%;">
         </div>
-        <div id="calib-info" style="position:absolute;left:50%;top:82%;transform:translateX(-50%);font-size:14px;color:#666;"></div>
+        <div id="calib-info" style="position:absolute;left:50%;top:72%;transform:translateX(-50%);font-size:14px;color:#666;"></div>
+        <button class="jspsych-btn" id="calib-done"
+                style="position:absolute;left:50%;top:82%;transform:translateX(-50%);padding:10px 25px;font-size:16px;background:#4CAF50;color:#fff;">Готово</button>
       </div>`,
     choices: "NO_KEYS",
     trial_duration: null,
     on_load: function() {
-      const target_mm = 100;
-      let current_mm = 100;
+      const target_mm = CONFIG.CALIB_MM;
       const line = document.querySelector("#calib-line");
+      const slider = document.querySelector("#calib-slider");
       const info = document.querySelector("#calib-info");
 
-      function updateDisplay() {
-        line.style.width = current_mm + "mm";
-        const rect = line.getBoundingClientRect();
-        info.textContent = `Текущий размер: ${current_mm} мм (${Math.round(rect.width)} px)`;
+      function update() {
+        line.style.width = slider.value + "px";
+        info.textContent = `Полоса: ${slider.value} px`;
       }
-      updateDisplay();
-
-      document.querySelectorAll(".calib-btn").forEach(btn => {
-        btn.addEventListener("click", function(e) {
-          e.preventDefault();
-          const delta = parseInt(btn.getAttribute("data-delta"), 10);
-          current_mm = Math.max(10, current_mm + delta);
-          updateDisplay();
-        });
-      });
+      update();
+      slider.addEventListener("input", update);
 
       document.querySelector("#calib-done").addEventListener("click", function() {
-        const rect = line.getBoundingClientRect();
-        SCALE = rect.width / target_mm;
-        jsPsych.finishTrial({ trial_kind: "calibration", px_per_mm: SCALE, width_mm: current_mm, width_px: rect.width });
+        const rect = line.getBoundingClientRect();   // реальные CSS-px полосы
+        if (rect.width < 150 || rect.width > 900) { alert("Слишком короткий/длинный отрезок — подвигайте ползунок."); return; }
+        SCALE = rect.width / target_mm;              // px на физический мм
+        jsPsych.finishTrial({ trial_kind: "calibration", px_per_mm: SCALE, width_px: rect.width });
       });
     }
   };
@@ -246,7 +238,7 @@ timeline.push({
   }
 });
 
-timeline.push(instr(`<h2>Настройка масштаба</h2><p>Сейчас появится чёрная полоса. Приложите к ней линейку и кнопками сделайте её длину ровно <b>100 мм</b>.</p><p>Линейка нужна только для этого шага — в самом эксперименте прикладывать линейку к картинкам нельзя.</p>`));
+timeline.push(instr(`<h2>Настройка масштаба</h2><p>Сейчас появится чёрная полоса и ползунок. Приложите к полосе линейку и подвигайте ползунок, пока полоса не станет ровно <b>10 см</b>.</p><p><b>Важно:</b> масштаб браузера должен быть 100% (нажмите Ctrl+0). Проходите эксперимент с монитора/экрана, а не с телефона.</p><p>Линейка нужна только для этого шага — в самом эксперименте прикладывать линейку к картинкам нельзя.</p>`));
 
 timeline.push(calibrationScreen());
 
