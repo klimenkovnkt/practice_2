@@ -202,7 +202,7 @@ const demographicsPlugin = {
 /* ---------- ВСПОМОГАТЕЛЬНОЕ ---------- */
 function instr(stimulus) {
   return {
-    type: jsPsych.htmlKeyboardResponse,
+    type: jsPsychHtmlKeyboardResponse,
     stimulus: stimulus,
     choices: ["Space"],
     trial_duration: null,
@@ -313,8 +313,9 @@ for (const tr of buildMainList()) {
 }
 
 /* --- Финал: спасибо + скачивание CSV --- */
+/* --- Финал: спасибо + скачивание CSV --- */
 timeline.push({
-  type: jsPsych.htmlButtonResponse,
+  type: jsPsychHtmlButtonResponse,
   stimulus: `
     <h2>Спасибо за прохождение!</h2>
     <p>Данные сохранены на сервере. Если по какой-то причине данные не
